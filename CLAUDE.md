@@ -1,39 +1,30 @@
-# CLAUDE.md — SFlow Development Instructions
+# CLAUDE.md — SFlow Development Instructions (Windows)
 
 ## What is SFlow?
 
-SFlow is a macOS voice-to-text desktop tool that replaces Wispr Flow ($15/month). It captures audio via global hotkeys, transcribes using Groq Whisper API (~$0.02/hour), and auto-pastes text wherever the cursor is. It includes a floating pill UI overlay, real-time audio visualization, SQLite history, and a web dashboard.
+SFlow is a Windows voice-to-text desktop tool that replaces Wispr Flow ($15/month). It captures audio via global hotkeys, transcribes using Groq Whisper API (~$0.02/hour), and auto-pastes text wherever the cursor is. It includes a floating pill UI overlay, real-time audio visualization, SQLite history, and a web dashboard.
 
 ## Quick Start
 
-```bash
-# 1. Install system dependency
-brew install portaudio
+```powershell
+# 1. Create virtual environment
+python -m venv venv
+.\venv\Scripts\activate
 
-# 2. Create virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# 3. Install Python dependencies
+# 2. Install Python dependencies
 pip install -r requirements.txt
 
-# 4. Set up environment
-cp .env.example .env
+# 3. Set up environment
+copy .env.example .env
 # Edit .env and add your GROQ_API_KEY (get one at https://console.groq.com/keys)
 
-# 5. Add your logo
+# 4. Add your logo
 # Place logo.png (full size) and logo_small.png (96x96 or similar) in the project root
 # These are used in the pill UI overlay
 
-# 6. Run
-python3 main.py
+# 5. Run
+python main.py
 ```
-
-## macOS Permissions Required
-
-- **Accessibility**: System Settings → Privacy & Security → Accessibility → add your Terminal/IDE
-- **Microphone**: Automatically requested on first use
-- **Input Monitoring**: May be required for pynput — add your Terminal/IDE
 
 ## Project Structure
 
@@ -42,13 +33,13 @@ sflow/
 ├── main.py                 # Entry point — orchestrates all modules
 ├── config.py               # All configuration constants (UI, audio, paths)
 ├── ui/
-│   ├── pill_widget.py      # Floating pill overlay (native macOS via PyObjC)
+│   ├── pill_widget.py      # Floating pill overlay (Win32 via ctypes for no-focus-steal)
 │   └── audio_visualizer.py # Real-time audio bars
 ├── core/
 │   ├── recorder.py         # sounddevice audio capture
 │   ├── transcriber.py      # Groq Whisper API client
-│   ├── hotkey.py           # Global hotkeys (Ctrl+Shift hold + double-tap Ctrl)
-│   └── clipboard.py        # Focus save/restore + native paste via AppleScript
+│   ├── hotkey.py           # Global hotkeys (Ctrl+Alt hold + double-tap Ctrl)
+│   └── clipboard.py        # Focus save/restore + native paste via Win32 API (ctypes)
 ├── db/
 │   └── database.py         # SQLite CRUD
 ├── web/
@@ -79,33 +70,33 @@ Hotkey Release (pynput thread)
 ## Critical Implementation Details
 
 ### 1. Qt Signal Threading (MUST use QueuedConnection)
-pynput emits signals from its own thread. Both QObjects live in the main thread, so Qt's `AutoConnection` incorrectly chooses `DirectConnection`. But since `emit()` comes from pynput's thread, UI modifications happen on the wrong thread — undefined behavior on macOS. **Always use explicit `Qt.ConnectionType.QueuedConnection`.**
+pynput emits signals from its own thread. Both QObjects live in the main thread, so Qt's `AutoConnection` incorrectly chooses `DirectConnection`. But since `emit()` comes from pynput's thread, UI modifications happen on the wrong thread — undefined behavior. **Always use explicit `Qt.ConnectionType.QueuedConnection`.**
 
-### 2. macOS Floating Window (MUST use PyObjC)
-Qt's `WindowDoesNotAcceptFocus` flag doesn't work properly on macOS. The pill must use native Cocoa APIs via PyObjC to float without stealing focus:
+### 2. Windows Floating Window (Win32 via ctypes)
+Qt's `WindowDoesNotAcceptFocus` flag works reasonably well on Windows. We reinforce it with native Win32 extended styles via `ctypes`:
 ```python
-import AppKit, objc
-from ctypes import c_void_p
+import ctypes
 
-ns_view = objc.objc_object(c_void_p=c_void_p(widget.winId().__int__()))
-ns_window = ns_view.window()
-ns_window.setLevel_(AppKit.NSFloatingWindowLevel)
-ns_window.setStyleMask_(ns_window.styleMask() | AppKit.NSWindowStyleMaskNonactivatingPanel)
-ns_window.setHidesOnDeactivate_(False)
-ns_window.setCollectionBehavior_(
-    AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
-    | AppKit.NSWindowCollectionBehaviorStationary
-    | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
-)
+GWL_EXSTYLE = -20
+WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+
+hwnd = int(widget.winId())
+user32 = ctypes.windll.user32
+
+ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+ex_style |= WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style)
 ```
-This is the same approach used by Spotlight and Wispr Flow itself.
+This ensures the pill floats above all windows without stealing focus or appearing in the taskbar.
 
-### 3. Auto-Paste (MUST use native AppleScript, not pyautogui)
-pyautogui is unreliable on macOS when modifier keys were recently released. Use:
-- `save_frontmost_app()` before recording (via AppleScript)
-- `pbcopy` to copy text to clipboard
-- AppleScript to restore focus to saved app
-- AppleScript `keystroke "v" using command down` to paste
+### 3. Auto-Paste (Win32 Clipboard + SendInput)
+Uses `ctypes` to interact with Windows clipboard and simulate Ctrl+V:
+- `GetForegroundWindow()` to save the active window before recording
+- Win32 Clipboard API (`OpenClipboard`, `SetClipboardData`) for copying text
+- `SetForegroundWindow()` to restore focus to the saved window
+- `SendInput()` to simulate Ctrl+V keystroke
 
 ### 4. Audio Pipeline (thread-safe)
 sounddevice callback runs in audio thread — NEVER touch Qt widgets from it. Use `queue.Queue` as bridge:
@@ -119,7 +110,7 @@ Recordings under 0.3 seconds are accidental taps — skip transcription and retu
 
 ### Hotkeys
 Edit `core/hotkey.py`:
-- **Hold mode**: Currently Ctrl+Shift. Change `is_ctrl`/`is_shift` checks.
+- **Hold mode**: Currently Ctrl+Alt. Change `is_ctrl`/`is_alt` checks.
 - **Hands-free mode**: Currently double-tap Ctrl within 400ms. Change `DOUBLE_TAP_INTERVAL` in config.py.
 
 ### UI Dimensions
@@ -137,20 +128,14 @@ Edit `config.py`:
 - `BAR_GAIN` (6.0) — sensitivity of bars
 - `BAR_DECAY` (0.80) — how quickly bars fall
 
-## Building from Scratch
-
-If you want to rebuild this project from scratch using Claude, copy the `PRP.md` file and give it to Claude with the instruction: "Build this project following the PRP phases. Execute all phases sequentially, validating each one before moving to the next."
-
-The PRP contains all the architectural decisions, gotchas, and anti-patterns discovered during development. It serves as a complete blueprint.
-
 ## Troubleshooting
 
 | Problem | Solution |
 |---------|----------|
-| Pill doesn't appear | Check Accessibility permissions for your terminal |
-| Pill appears but steals focus | Verify PyObjC is installed: `python3 -c "import AppKit"` |
-| Audio not captured | Check Microphone permissions + verify portaudio: `brew list portaudio` |
-| Paste doesn't work | Grant Accessibility permission to terminal; check `save_frontmost_app` |
+| Pill doesn't appear | Check if another process is blocking the screen overlay |
+| Pill appears but steals focus | Verify Win32 `WS_EX_NOACTIVATE` is being set (check console for warnings) |
+| Audio not captured | Check Windows microphone permissions in Settings → Privacy → Microphone |
+| Paste doesn't work | Some apps block `SendInput`; try running as Administrator |
 | Ctrl+C doesn't kill the process | This is handled by `signal.signal(signal.SIGINT, signal.SIG_DFL)` in main.py |
 | Short taps trigger transcription | Adjust the 0.3s threshold in `main.py` `_on_hotkey_released` |
-| Web dashboard not loading | Check if port 5000 is free: `lsof -i :5000` |
+| Web dashboard not loading | Check if port 5000 is free: `netstat -an | findstr :5000` |

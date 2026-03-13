@@ -5,12 +5,12 @@
 <h1 align="center">SFlow</h1>
 
 <p align="center">
-  <strong>Open-source voice-to-text for macOS. Wispr Flow alternative at 99% lower cost.</strong>
+  <strong>Open-source voice-to-text for Windows. Wispr Flow alternative at 99% lower cost.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-15%2B-blue?style=flat-square" alt="macOS">
-  <img src="https://img.shields.io/badge/Python-3.12%2B-green?style=flat-square" alt="Python">
+  <img src="https://img.shields.io/badge/Windows-10%2B-blue?style=flat-square" alt="Windows">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-green?style=flat-square" alt="Python">
   <img src="https://img.shields.io/badge/STT-Groq%20Whisper-orange?style=flat-square" alt="Groq Whisper">
   <img src="https://img.shields.io/badge/Cost-%240.02%2Fhr-brightgreen?style=flat-square" alt="Cost">
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License">
@@ -20,16 +20,16 @@
 
 ## What is SFlow?
 
-SFlow is a **system-wide voice-to-text tool** for macOS. Hold a hotkey, speak, release — your words appear wherever your cursor is. Any app, any text field, any language.
+SFlow is a **system-wide voice-to-text tool** for Windows. Hold a hotkey, speak, release — your words appear wherever your cursor is. Any app, any text field, any language.
 
 Built as a replacement for [Wispr Flow](https://wispr.com) ($15/month). SFlow uses [Groq's Whisper API](https://console.groq.com/docs/speech-to-text) at **~$0.02/hour** — that's roughly **$0.60/month** with heavy daily use.
 
 ### Features
 
-- **System-wide dictation** — works in any app (VS Code, Chrome, Slack, Notes, etc.)
-- **Two recording modes** — hold Ctrl+Shift (push-to-talk) or double-tap Ctrl (hands-free)
+- **System-wide dictation** — works in any app (VS Code, Chrome, Slack, Notepad, etc.)
+- **Two recording modes** — hold Ctrl+Alt (push-to-talk) or double-tap Ctrl (hands-free)
 - **Floating pill UI** — minimal overlay with real-time audio visualization bars
-- **No focus stealing** — pill floats above everything without interrupting your work (native macOS APIs)
+- **No focus stealing** — pill floats above everything without interrupting your work (Win32 API)
 - **Auto-paste** — text appears exactly where your cursor was
 - **Web dashboard** — browse, search, and copy transcription history at `localhost:5000`
 - **SQLite history** — every transcription saved locally with timestamp and duration
@@ -41,43 +41,39 @@ Built as a replacement for [Wispr Flow](https://wispr.com) ($15/month). SFlow us
 
 ### Prerequisites
 
-- macOS 15+
-- Python 3.12+
-- [Homebrew](https://brew.sh)
+- Windows 10+
+- Python 3.10+
 - [Groq API key](https://console.groq.com/keys) (free tier available)
 
 ### Install
 
-```bash
+```powershell
 # Clone
 git clone https://github.com/daniel-carreon/sflow.git
 cd sflow
 
-# System dependency
-brew install portaudio
-
 # Python environment
-python3 -m venv venv
-source venv/bin/activate
+python -m venv venv
+.\venv\Scripts\activate
 pip install -r requirements.txt
 
 # Configuration
-cp .env.example .env
+copy .env.example .env
 # Edit .env and paste your GROQ_API_KEY
 ```
 
 ### Run
 
-```bash
-source venv/bin/activate
-python3 main.py
+```powershell
+.\venv\Scripts\activate
+python main.py
 ```
 
-### Optional: Shell alias
+### Optional: PowerShell alias
 
-Add to your `~/.zshrc`:
-```bash
-alias sflow='cd /path/to/sflow && source venv/bin/activate && python3 main.py'
+Add to your `$PROFILE`:
+```powershell
+function sflow { Set-Location C:\path\to\sflow; .\venv\Scripts\activate; python main.py }
 ```
 
 ---
@@ -86,7 +82,7 @@ alias sflow='cd /path/to/sflow && source venv/bin/activate && python3 main.py'
 
 | Action | Shortcut |
 |--------|----------|
-| **Push-to-talk** | Hold `Ctrl+Shift`, speak, release |
+| **Push-to-talk** | Hold `Ctrl+Alt`, speak, release |
 | **Hands-free** | Double-tap `Ctrl` to start, tap `Ctrl` to stop |
 | **View history** | Open `http://localhost:5000` |
 | **Quit** | `Ctrl+C` in terminal |
@@ -103,30 +99,30 @@ alias sflow='cd /path/to/sflow && source venv/bin/activate && python3 main.py'
 
 ---
 
-## macOS Permissions
+## Windows Permissions
 
-SFlow needs these permissions (System Settings → Privacy & Security):
+SFlow may need these permissions (Settings → Privacy & Security):
 
-1. **Accessibility** — for global hotkeys and auto-paste (add your Terminal app)
-2. **Microphone** — for audio capture (requested automatically)
-3. **Input Monitoring** — for keyboard listener (add your Terminal app)
+1. **Microphone** — for audio capture (requested automatically)
+
+> No special accessibility or input monitoring permissions needed on Windows.
 
 ---
 
 ## Architecture
 
 ```
-Hotkey (pynput) → Audio Capture (sounddevice) → Groq Whisper API → Auto-Paste (AppleScript)
+Hotkey (pynput) → Audio Capture (sounddevice) → Groq Whisper API → Auto-Paste (Win32 API)
                         ↓                                                    ↓
                   Audio Bars (QPainter)                              SQLite Database
                         ↓                                                    ↓
-                  Floating Pill (PyQt6 + PyObjC)                    Web Dashboard (Flask)
+                  Floating Pill (PyQt6 + Win32)                      Web Dashboard (Flask)
 ```
 
 Key technical decisions:
-- **PyObjC/AppKit** for native macOS window that floats without stealing focus
+- **Win32 API (ctypes)** for native window that floats without stealing focus (`WS_EX_NOACTIVATE`)
 - **Qt QueuedConnection** for thread-safe signals between pynput and UI
-- **AppleScript** for reliable paste (pbcopy + keystroke "v")
+- **Win32 Clipboard + SendInput** for reliable paste (copy to clipboard + simulate Ctrl+V)
 - **sounddevice + queue.Queue** for thread-safe audio visualization
 
 ---
@@ -187,12 +183,12 @@ GROQ_MODEL = "whisper-large-v3-turbo"  # fastest Groq model
 
 | Problem | Solution |
 |---------|----------|
-| Pill doesn't appear | Grant Accessibility permission to your terminal |
-| Pill steals focus | Verify PyObjC installed: `pip install pyobjc-framework-Cocoa` |
-| Audio not captured | Check Microphone permissions + `brew list portaudio` |
-| Paste goes to wrong app | This is the focus-steal issue — ensure PyObjC native setup works |
-| Ctrl+C doesn't quit | Should work out of the box (SIGINT handler). Try `kill %1` |
-| Dashboard not loading | Check port 5000: `lsof -i :5000` |
+| Pill doesn't appear | Check if another overlay app is conflicting |
+| Pill steals focus | Should not happen with Win32 `WS_EX_NOACTIVATE` — check console for warnings |
+| Audio not captured | Check Microphone permissions in Settings → Privacy → Microphone |
+| Paste goes to wrong app | Try running as Administrator if `SetForegroundWindow` fails |
+| Ctrl+C doesn't quit | Should work out of the box (SIGINT handler). Try closing the terminal |
+| Dashboard not loading | Check port 5000: `netstat -an | findstr :5000` |
 
 ---
 
@@ -203,6 +199,6 @@ MIT License. Do whatever you want with it.
 ---
 
 <p align="center">
-  Built with Claude Opus 4.6 in a single session.<br>
+  Adapted for Windows from the original macOS version.<br>
   <sub>From <a href="https://github.com/daniel-carreon">daniel-carreon</a> — <strong>S</strong><strong>f</strong>low</sub>
 </p>

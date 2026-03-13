@@ -4,7 +4,10 @@
 import sys
 import signal
 import threading
-from PyQt6.QtWidgets import QApplication
+import ctypes
+import os
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QObject, QTimer, pyqtSignal, pyqtSlot
 
 from ui.pill_widget import PillWidget
@@ -103,6 +106,12 @@ class SFlowApp(QObject):
 
 
 def main():
+    # Prevent multiple instances using a named Windows mutex
+    _mutex = ctypes.windll.kernel32.CreateMutexW(None, True, "SFlow_SingleInstance_v1")
+    if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        print("SFlow already running — exiting duplicate instance.")
+        sys.exit(0)
+
     app = QApplication(sys.argv)
     app.setApplicationName("SFlow")
     app.setQuitOnLastWindowClosed(False)
@@ -116,6 +125,26 @@ def main():
     sflow = SFlowApp()
     sflow.start()
     print(f"Dashboard: http://localhost:{port}")
+
+    # System tray icon
+    icon_path = os.path.join(os.path.dirname(__file__), "logo_small.png")
+    tray_icon = QIcon(icon_path)
+    tray = QSystemTrayIcon(tray_icon, app)
+    tray.setToolTip("SFlow — voice to text")
+
+    tray_menu = QMenu()
+    tray_menu.addAction("SFlow activo").setEnabled(False)
+    tray_menu.addSeparator()
+    dashboard_action = tray_menu.addAction("Abrir dashboard")
+    dashboard_action.triggered.connect(
+        lambda: os.startfile(f"http://localhost:{port}")
+    )
+    tray_menu.addSeparator()
+    quit_action = tray_menu.addAction("Salir")
+    quit_action.triggered.connect(app.quit)
+
+    tray.setContextMenu(tray_menu)
+    tray.show()
 
     sys.exit(app.exec())
 

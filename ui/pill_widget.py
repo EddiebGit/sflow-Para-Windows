@@ -1,7 +1,5 @@
 import math
-from ctypes import c_void_p
-import AppKit
-import objc
+import sys
 from PyQt6.QtWidgets import QWidget, QApplication
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPainter, QColor, QPainterPath, QPen, QPixmap
@@ -86,30 +84,46 @@ class PillWidget(QWidget):
             y = geo.bottom() - 4 - PILL_HEIGHT
             self.move(x, y)
 
-    def _setup_native_macos(self):
-        """Configure native macOS window to float above everything without stealing focus."""
-        ns_view = objc.objc_object(c_void_p=c_void_p(self.winId().__int__()))
-        ns_window = ns_view.window()
-        # Float above all normal windows (like Spotlight does)
-        ns_window.setLevel_(AppKit.NSFloatingWindowLevel)
-        # Never steal focus
-        ns_window.setStyleMask_(ns_window.styleMask() | AppKit.NSWindowStyleMaskNonactivatingPanel)
-        # Don't hide when app loses focus
-        ns_window.setHidesOnDeactivate_(False)
-        # Visible on all Spaces/desktops
-        ns_window.setCollectionBehavior_(
-            AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
-            | AppKit.NSWindowCollectionBehaviorStationary
-            | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+    def _setup_native_windows(self):
+        """Configure native Windows window to float above everything without stealing focus.
+
+        On Windows, Qt's WindowDoesNotAcceptFocus and Tool flags work well.
+        We reinforce with Win32 extended styles for extra reliability.
+        """
+        import ctypes
+        import ctypes.wintypes as wintypes
+
+        GWL_EXSTYLE = -20
+        WS_EX_NOACTIVATE = 0x08000000
+        WS_EX_TOPMOST = 0x00000008
+        WS_EX_TOOLWINDOW = 0x00000080
+        HWND_TOPMOST = -1
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_NOACTIVATE = 0x0010
+
+        hwnd = int(self.winId())
+        user32 = ctypes.windll.user32
+
+        # Add WS_EX_NOACTIVATE so clicking the pill doesn't steal focus
+        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        ex_style |= WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style)
+
+        # Ensure topmost position
+        user32.SetWindowPos(
+            hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         )
 
     def showEvent(self, event):
-        """Called when the widget is first shown. Sets up native macOS properties."""
+        """Called when the widget is first shown. Sets up native window properties."""
         super().showEvent(event)
-        try:
-            self._setup_native_macos()
-        except Exception as e:
-            print(f"Warning: native macOS setup failed: {e}")
+        if sys.platform == "win32":
+            try:
+                self._setup_native_windows()
+            except Exception as e:
+                print(f"Warning: native Windows setup failed: {e}")
 
     def set_state(self, state: str):
         self._state = state

@@ -26,6 +26,9 @@ class HotkeyListener(QObject):
         self._last_ctrl_release = 0.0
         self._last_ctrl_press = 0.0
         self._ctrl_tap_count = 0
+        # Track if Ctrl was used with another key (e.g. Ctrl+C, Ctrl+V)
+        # — those should NOT count as taps
+        self._ctrl_used_with_other_key = False
 
     def start(self):
         self._listener = keyboard.Listener(
@@ -47,6 +50,7 @@ class HotkeyListener(QObject):
 
         if is_ctrl:
             self._ctrl_held = True
+            self._ctrl_used_with_other_key = False  # reset on each new Ctrl press
             now = time.time()
 
             # Hands-free: if recording, single Ctrl press stops it
@@ -73,6 +77,12 @@ class HotkeyListener(QObject):
 
         elif is_alt:
             self._alt_held = True
+        else:
+            # A non-Ctrl/Alt key was pressed while Ctrl is held (e.g. Ctrl+C, Ctrl+V)
+            # Mark this Ctrl press as "used with another key" so it won't count as a tap
+            if self._ctrl_held:
+                self._ctrl_used_with_other_key = True
+                self._ctrl_tap_count = 0  # cancel any pending tap sequence
 
         # Hold mode: Ctrl+Option together
         if self._ctrl_held and self._alt_held and not self._recording:
@@ -87,6 +97,11 @@ class HotkeyListener(QObject):
 
         if is_ctrl:
             self._ctrl_held = False
+            if self._ctrl_used_with_other_key:
+                # This Ctrl was used as part of a combo (Ctrl+C, Ctrl+V, etc.)
+                # Don't count it toward double-tap and reset state
+                self._ctrl_used_with_other_key = False
+                self._ctrl_tap_count = 0
             self._last_ctrl_release = time.time()
         elif is_alt:
             self._alt_held = False
