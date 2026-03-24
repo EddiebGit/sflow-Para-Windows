@@ -69,6 +69,14 @@ class SFlowApp(QObject):
             self.pill.set_state(PillWidget.STATE_IDLE)
             return
 
+        # Don't transcribe silent recordings — prevents Whisper hallucinations
+        # RMS threshold: int16 audio, voice is typically >200, silence <80
+        rms = self.recorder.get_rms()
+        if rms < 80:
+            print(f"[silence] RMS={rms:.1f} — skipping transcription")
+            self.pill.set_state(PillWidget.STATE_IDLE)
+            return
+
         # Transcribe in background thread to avoid blocking UI
         wav_buffer = self.recorder.get_wav_buffer()
         recording_duration = self.recorder.get_duration()

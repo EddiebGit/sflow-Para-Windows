@@ -64,6 +64,13 @@ class AudioRecorder:
         buf.seek(0)
         return buf
 
+    def get_rms(self) -> float:
+        """Return the RMS (volume level) of the recorded audio. Returns 0 if no audio."""
+        if not self.frames:
+            return 0.0
+        audio_data = np.concatenate(self.frames, axis=0).astype(np.float32)
+        return float(np.sqrt(np.mean(audio_data ** 2)))
+
     def get_duration(self) -> float:
         if not self.frames:
             return 0.0
