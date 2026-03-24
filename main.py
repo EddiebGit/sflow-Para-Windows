@@ -11,6 +11,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QObject, QTimer, pyqtSignal, pyqtSlot
 
 from ui.pill_widget import PillWidget
+from ui.settings_dialog import SettingsDialog
 from core.recorder import AudioRecorder
 from core.transcriber import Transcriber
 from core.hotkey import HotkeyListener
@@ -51,7 +52,14 @@ class SFlowApp(QObject):
         self.hotkey.start()
         self.pill.show()
         self.pill.set_state(PillWidget.STATE_IDLE)
-        print("SFlow running. Ctrl+Shift (hold) or Ctrl-Ctrl (hands-free). Ctrl+C to quit.")
+        cfg = self.hotkey._config
+        print(f"SFlow running — mode={cfg.get('mode')}. Ctrl+C to quit.")
+
+    def open_settings(self):
+        """Open hotkey settings dialog; reload listener when saved."""
+        dlg = SettingsDialog()
+        dlg.settings_saved.connect(self.hotkey.reload_config)
+        dlg.exec()
 
     @pyqtSlot()
     def _on_hotkey_pressed(self):
@@ -147,6 +155,8 @@ def main():
     dashboard_action.triggered.connect(
         lambda: os.startfile(f"http://localhost:{port}")
     )
+    settings_action = tray_menu.addAction("Configurar hotkeys…")
+    settings_action.triggered.connect(sflow.open_settings)
     tray_menu.addSeparator()
     quit_action = tray_menu.addAction("Salir")
     quit_action.triggered.connect(app.quit)
