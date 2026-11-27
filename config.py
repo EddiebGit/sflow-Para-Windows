@@ -1,11 +1,28 @@
 import os
+import sys
 from dotenv import load_dotenv
 
-load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+# Check if application is running as a standalone bundle (PyInstaller)
+is_frozen = getattr(sys, 'frozen', False)
+
+if is_frozen:
+    # Directory where the compiled .exe is running
+    exe_dir = os.path.dirname(sys.executable)
+    # Temporary directory where PyInstaller extracts resources
+    bundle_dir = sys._MEIPASS
+else:
+    exe_dir = os.path.dirname(os.path.abspath(__file__))
+    bundle_dir = exe_dir
+
+load_dotenv(os.path.join(exe_dir, ".env"))
 
 # Groq API
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = "whisper-large-v3-turbo"
+# Language hint sent to Whisper. Locks detection so it won't silently switch
+# to English/Icelandic/etc. on noisy or short audio.
+# Use ISO-639-1 codes: "es" = Spanish, "en" = English, "" = auto-detect.
+TRANSCRIPTION_LANGUAGE = os.getenv("TRANSCRIPTION_LANGUAGE", "es")
 
 # Audio
 SAMPLE_RATE = 16000
@@ -23,8 +40,8 @@ PILL_CORNER_RADIUS = 17
 PILL_MARGIN_BOTTOM = 14
 LOGO_SIZE = 22
 
-# Logo path
-LOGO_PATH = os.path.join(os.path.dirname(__file__), "logo_small.png")
+# Logo path (bundled resource)
+LOGO_PATH = os.path.join(bundle_dir, "logo_small.png")
 
 # Audio Visualizer
 NUM_BARS = 20
@@ -35,5 +52,6 @@ BAR_GAIN = 8.0
 # Hotkey
 DOUBLE_TAP_INTERVAL = 0.4  # seconds for double-tap detection
 
-# Database
-DB_PATH = os.path.join(os.path.dirname(__file__), "transcriptions.db")
+# Database (lives next to the executable or code)
+DB_PATH = os.path.join(exe_dir, "transcriptions.db")
+

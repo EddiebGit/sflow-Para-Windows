@@ -143,9 +143,10 @@ def main():
     print(f"Dashboard: http://localhost:{port}")
 
     # System tray icon
-    icon_path = os.path.join(os.path.dirname(__file__), "logo_small.png")
-    tray_icon = QIcon(icon_path)
+    from config import LOGO_PATH
+    tray_icon = QIcon(LOGO_PATH)
     tray = QSystemTrayIcon(tray_icon, app)
+
     tray.setToolTip("SFlow — voice to text")
 
     tray_menu = QMenu()

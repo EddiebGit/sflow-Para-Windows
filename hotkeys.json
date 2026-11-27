@@ -1,5 +1,5 @@
 {
-  "mode": "double_tap",
+  "mode": "hold",
   "double_tap_key": "shift",
   "hold_key1": "ctrl",
   "hold_key2": "shift"
